@@ -323,6 +323,26 @@ def main():
                 rows = [quote]
             time.sleep(API_DELAY_SECONDS)
 
+        # Cross-check Yahoo's most recent close against Finnhub's live quote.
+        # Yahoo occasionally returns a bad/stale close for the latest session
+        # (seen for TSLA/NVDA on 2026-11-02 — ~1.7%/2.3% off from the real
+        # close) while reporting success, so "Yahoo returned rows" alone
+        # isn't proof the data is right. Finnhub's quote is a live, reliably
+        # fresh second source — if the two disagree beyond noise for the
+        # SAME date, trust Finnhub for that one day and flag it loudly so a
+        # bad print doesn't silently distort every day-over-day diff built
+        # on top of it afterwards.
+        if rows and api_key:
+            quote = fetch_finnhub_quote(ticker, api_key)
+            time.sleep(API_DELAY_SECONDS)
+            if quote and quote["trade_date"] == rows[-1]["trade_date"] and quote["close_price"]:
+                yahoo_close = rows[-1]["close_price"]
+                finnhub_close = quote["close_price"]
+                if yahoo_close and abs(yahoo_close - finnhub_close) / finnhub_close > 0.005:
+                    print(f"  [WARN] Yahoo/Finnhub close mismatch for {ticker} {rows[-1]['trade_date']}: "
+                          f"Yahoo={yahoo_close} vs Finnhub={finnhub_close} — using Finnhub value")
+                    rows[-1]["close_price"] = finnhub_close
+
         if rows:
             # Upsert in batches
             for i in range(0, len(rows), 200):
