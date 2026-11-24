@@ -422,7 +422,7 @@
 
 <div id="appContainer" style="display:none">
 <div class="header">
-  <h1>💼 投資追蹤系統 <span style="font-size:.4em;font-weight:400;color:#666;-webkit-text-fill-color:#666">v85</span></h1>
+  <h1>💼 投資追蹤系統 <span style="font-size:.4em;font-weight:400;color:#666;-webkit-text-fill-color:#666">v86</span></h1>
   <div class="user-bar" id="userBar" style="display:none;position:relative">
     <span id="userDisplayName" onclick="document.getElementById('userMenu').style.display=document.getElementById('userMenu').style.display==='block'?'none':'block'" style="cursor:pointer"></span>
     <div id="userMenu" style="display:none;position:absolute;top:100%;right:0;background:#1e1e2e;border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:12px;min-width:260px;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,0.4);margin-top:4px">
@@ -3458,6 +3458,9 @@ async function fetchTWSEClosingPrices(tickers) {
           const code = stock.c;
           let price = 0, prevClose = 0;
           try { price = parseFloat(stock.z); } catch(e) {}
+          // 頂層 z 常是 "-"，但最近一筆成交另外放在 trade.z（2026-11 實測有）。
+          // 漲跌停鎖死時五檔也是空的（b="0.0000"、a="-"），只能靠這個。
+          if (!price || isNaN(price)) try { price = parseFloat(stock.trade?.z); } catch(e) {}
           if (!price || isNaN(price)) try { price = parseFloat(stock.pz); } catch(e) {}
           // 盤中這個 API 對匿名請求常常不給最新成交價（z/pz 都是 "-"，連台積電
           // 這種量最大的股票也一樣），但買賣五檔（a/b）還是有即時資料。沒有
