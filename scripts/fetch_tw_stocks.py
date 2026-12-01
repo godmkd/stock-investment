@@ -256,9 +256,12 @@ def main():
             month_start = f"{year:04d}-{month:02d}-01"
 
             # If we already have data from before this month, skip backfill
-            # but always fetch the current month (may have new trading days)
-            is_current_month = (year == today.year and month == today.month)
-            if earliest_existing and month_start > earliest_existing and not is_current_month:
+            # but always fetch the current AND previous month: a month-end day
+            # that failed (TWSE timeout) would otherwise never be retried once
+            # the calendar rolls over, since the past month already has >=15 rows.
+            prev_month = current_month - relativedelta(months=1)
+            is_recent_month = (year, month) in {(today.year, today.month), (prev_month.year, prev_month.month)}
+            if earliest_existing and month_start > earliest_existing and not is_recent_month:
                 # We have older data, and this isn't the current month –
                 # still fetch in case there are gaps. But skip if month is
                 # fully in the past and we already have data for it.
