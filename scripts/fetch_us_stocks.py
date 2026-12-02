@@ -163,6 +163,21 @@ def fetch_yahoo_history(ticker: str, period1: int, period2: int) -> tuple[list[d
         except (KeyError, ValueError, TypeError):
             continue
 
+    # Yahoo often leaves the latest session's daily bar with close=None for
+    # hours after the bell (seen 2026-12-01: every ticker's 12/01 bar null at
+    # 01:30 UTC next day) while meta.regularMarketPrice already holds the
+    # official close. Fill that one bar from meta once the session has ended,
+    # otherwise the day is silently skipped and the app forward-fills the
+    # prior close.
+    meta = r.get("meta") or {}
+    mkt_price = meta.get("regularMarketPrice")
+    mkt_time = meta.get("regularMarketTime")
+    session_end = ((meta.get("currentTradingPeriod") or {}).get("regular") or {}).get("end")
+    if timestamps and closes and closes[-1] is None and mkt_price and mkt_time and session_end \
+            and mkt_time >= session_end \
+            and datetime.utcfromtimestamp(mkt_time).strftime("%Y-%m-%d") == datetime.utcfromtimestamp(timestamps[-1]).strftime("%Y-%m-%d"):
+        closes[-1] = mkt_price
+
     rows = []
     for i in range(len(timestamps)):
         if closes[i] is None:
