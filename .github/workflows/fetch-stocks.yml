@@ -19,14 +19,18 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Fetch USDTWD FX
+        # Runs before US stocks: the US step makes a few hundred Yahoo calls,
+        # which can get Yahoo to answer 429 for the FX request that follows.
+        # continue-on-error: FX is incremental, so a missed day is backfilled next run.
+        continue-on-error: true
+        run: python scripts/fetch_fx_rates.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Fetch US stocks
         run: python scripts/fetch_us_stocks.py
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
-      - name: Fetch USDTWD FX
-        run: python scripts/fetch_fx_rates.py
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
