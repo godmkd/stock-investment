@@ -11,6 +11,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import urllib.error
 import json
 from datetime import datetime, timedelta, timezone
 from supabase import create_client, Client
@@ -25,14 +26,28 @@ USER_AGENT = "Mozilla/5.0 (compatible; fx-fetcher/1.0)"
 
 
 def fetch_yahoo(period1: int, period2: int) -> list[dict]:
-    url = (
-        "https://query1.finance.yahoo.com/v8/finance/chart/"
-        f"{urllib.parse.quote(YAHOO_SYMBOL)}"
-        f"?period1={period1}&period2={period2}&interval=1d"
-    )
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read())
+    # This step runs right after the US stock fetch has made a few hundred
+    # Yahoo calls, so Yahoo sometimes answers 429 (seen 2026-12-15, failing
+    # the whole workflow). Back off and alternate query1/query2 before giving up.
+    data = None
+    for attempt in range(5):
+        host = "query1" if attempt % 2 == 0 else "query2"
+        url = (
+            f"https://{host}.finance.yahoo.com/v8/finance/chart/"
+            f"{urllib.parse.quote(YAHOO_SYMBOL)}"
+            f"?period1={period1}&period2={period2}&interval=1d"
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read())
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == 4:
+                raise
+            wait = 15 * (attempt + 1)
+            print(f"Yahoo 429 on {host}, retrying in {wait}s ...")
+            time.sleep(wait)
     result = (data.get("chart") or {}).get("result") or []
     if not result:
         print("No Yahoo data returned")
