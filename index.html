@@ -422,7 +422,7 @@
 
 <div id="appContainer" style="display:none">
 <div class="header">
-  <h1>💼 投資追蹤系統 <span style="font-size:.4em;font-weight:400;color:#666;-webkit-text-fill-color:#666">v86</span></h1>
+  <h1>💼 投資追蹤系統 <span style="font-size:.4em;font-weight:400;color:#666;-webkit-text-fill-color:#666">v87</span></h1>
   <div class="user-bar" id="userBar" style="display:none;position:relative">
     <span id="userDisplayName" onclick="document.getElementById('userMenu').style.display=document.getElementById('userMenu').style.display==='block'?'none':'block'" style="cursor:pointer"></span>
     <div id="userMenu" style="display:none;position:absolute;top:100%;right:0;background:#1e1e2e;border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:12px;min-width:260px;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,0.4);margin-top:4px">
@@ -3447,11 +3447,16 @@ async function fetchTWSEClosingPrices(tickers) {
   } catch (e) { console.log('TWSE OpenAPI failed:', e.message); }
 
   // 方式 B: TWSE 即時報價 API (透過 CORS proxy)
+  // mis.twse 盤中常常要 2–6 秒才回（2026-12-17 實測 8 檔一次查 2.3–6.3s、上櫃
+  // 查詢 9s），共用的 3 秒逾時會把每次請求都砍掉 → 整批抓不到、看起來像沒更新。
+  // 這裡單獨放寬到 10 秒；上櫃只查上市沒查到的代號，省掉一次慢查詢。
   for (const prefix of ['tse', 'otc']) {
-    const exCh = [...tickers].map(t => `${prefix}_${t}.tw`).join('|');
+    const pending = [...tickers].filter(t => !results[t]);
+    if (pending.length === 0) break;
+    const exCh = pending.map(t => `${prefix}_${t}.tw`).join('|');
     try {
       const data = await fetchWithCorsProxy(
-        `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${exCh}&json=1&delay=0`
+        `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${exCh}&json=1&delay=0`, 10000
       );
       if (data && data.msgArray) {
         for (const stock of data.msgArray) {
